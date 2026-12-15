@@ -1,4 +1,4 @@
-# The Realism Gap Is a Harness Gap: Photographic Scene Generation with Coding Agents
+# Image to Code to Image: Bridging the Photorealism Gap with Coding Agent Harness
 
 Code for the paper. A coding agent (a frontier LLM) gets a caption of a real photograph and writes code that renders
 an image of it. It sees each render and revises over up to 6 turns. No generative image model, no external images or
