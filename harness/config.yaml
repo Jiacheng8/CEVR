@@ -1,0 +1,231 @@
+# =============================================================================
+# code2img harness configuration (scene10).
+# All relative paths are relative to this file's directory (harness/).
+# =============================================================================
+
+paths:
+  outputs_dir: outputs          # outputs/<harness>[__<tag>]/<model_key>/<image_id>/...
+
+# ---------------------------------------------------------------------------
+# Data: 100 scene10 test captions (10 per class, --per-class 10). The drawer and the judge only ever see the caption.
+# ---------------------------------------------------------------------------
+data:
+  sources: ../data/scene10/sources.json      # 200 test images (the harness reads only image_id / wnid)
+  captions: ../data/scene10/captions.jsonl   # {image_id, wnid, caption}
+  # Image order used by --n / --per-class: images are shuffled within each class
+  # with this seed, then interleaved class by class (round robin).
+  order_seed: 0
+
+# ---------------------------------------------------------------------------
+# Canvas and multi-turn loop (identical for every harness)
+# ---------------------------------------------------------------------------
+canvas:
+  width: 512
+  height: 512
+  background: "#ffffff"
+
+run:
+  max_turns: 6                 # one turn = one API call
+  keep_last_images: 2          # only the most recent N renders stay in the conversation
+  # Prompt-cache breakpoints (used by providers with explicit caching; see core/conversation.py):
+  #   stable_prefix = system prompt + first user message + end of the prefix that is unchanged
+  #                   on the next turn (earlier turns are cached once and then only read)
+  #   static        = system prompt + first user message only
+  #   none          = no breakpoints
+  cache_breakpoints: stable_prefix
+  feedback_image_size: 512     # renders are sent back at this size (<= canvas size)
+  max_nudges: 2                # replies with neither code nor DONE get a nudge; after this many in a row -> "stopped"
+  canvas_seed: 20261128        # seed of the sandbox Math.random (same for every image => reproducible replays)
+  request_timeout_s: 900       # per API request
+  max_output_tokens: 32000     # default output cap (includes reasoning/thinking tokens); per-model override allowed
+  retry:
+    max_attempts: 6            # per API call, including the first one
+    base_delay_s: 2.0          # exponential backoff: base * 2^(attempt-1), jittered, capped
+    max_delay_s: 120.0
+  max_concurrent_jobs: 64      # global cap on images in flight (all models together)
+
+# Budget guard: once the cumulative spend of the selected jobs (including jobs finished in
+# earlier runs) exceeds this, no new images are started; running images are finished.
+budget_usd: 10.0
+
+# ---------------------------------------------------------------------------
+# Harnesses = system prompt + accepted code-fence languages + renderer (+ options).
+# `--harness all` runs the three methods of the main table.
+# ---------------------------------------------------------------------------
+harnesses:
+  canvas2d:                        # baseline: Canvas2D JavaScript
+    renderer: canvas2d
+    system_prompt: prompts/canvas2d.txt
+    code_languages: [javascript, js]
+  blender_plain:                   # baseline: the raw Blender Python API with a prompt mirroring canvas2d's (the paper's
+    renderer: paintover            # Blender Cycles setting): no photokit helpers, no camera development, no object report,
+    system_prompt: prompts/blender_plain.txt   # no paint-over; the canvas2d baseline's user messages
+    code_languages: [python, py]
+    plain: true
+  paintover_judge_tools:           # Ours: 3D scene kit + paint-over + camera development + the sol-6.2 whole-frame judge.
+                                   # Writes final.png (judge's best turn) and final_raw.png (last turn, before preview
+                                   # finishing); the paper's table uses final_raw.png + camera_jpeg (scripts/build_s10.py)
+    renderer: paintover
+    system_prompt: prompts/paintover_judge_tools.txt
+    code_languages: [python, py, javascript, js]
+    code_lang_label: "python (3D scene) or ```javascript (paint-over)"
+    templates: {user_initial: prompts/paintover/user_initial.txt}
+    judge: {model: sol-6.2, mode: scene}
+
+# Ablations (each differs from paintover_judge_tools, or from canvas2d, in one component). Run with --harness <name>.
+harness_variants:
+  paintover_tools:                 # ablation: Ours without the judge (last turn is final)
+    renderer: paintover
+    system_prompt: prompts/paintover_tools.txt
+    code_languages: [python, py, javascript, js]
+    code_lang_label: "python (3D scene) or ```javascript (paint-over)"
+    templates: {user_initial: prompts/paintover/user_initial.txt}
+  paintover_judge_noparts:         # ablation 3: paintover_judge_tools without the textured parts and the scene kit
+    renderer: paintover            # (street/room/terrain/forest/studio/car/dog/person/water/fog/glazing/truss/cable):
+    system_prompt: prompts/paintover_judge_noparts.txt   # their prompt docs removed, not preloaded in Blender
+    code_languages: [python, py, javascript, js]
+    code_lang_label: "python (3D scene) or ```javascript (paint-over)"
+    templates: {user_initial: prompts/paintover/user_initial.txt}
+    kit: {scene_kit: false}
+    judge: {model: sol-6.2, mode: scene, no_scene_kit: true}
+  canvas2d_judge:                  # ablation 4: the canvas2d baseline + the same sol-6.2 judge (mode canvas); best turn is final
+    renderer: canvas2d
+    system_prompt: prompts/canvas2d_judge.txt
+    code_languages: [javascript, js]
+    judge: {model: sol-6.2, mode: canvas}
+
+prompts:
+  user_initial: prompts/user_initial.txt
+  user_feedback: prompts/user_feedback.txt
+  user_nudge: prompts/user_nudge.txt
+  removed_image_note: "[Render from turn {turn} removed from the conversation to save context.]"
+
+renderers:
+  canvas2d:
+    node_bin: node
+    script: renderers/canvas/render.js
+    timeout_ms: 10000          # per code segment (history replays included)
+    max_log_chars: 4000        # console.log output returned to the model per block
+    node_max_old_space_mb: 1024
+    max_parallel: 8            # concurrent Node render processes
+    process_slack_s: 120       # wall-clock backstop per render = timeout_ms x blocks + this slack (Node start-up)
+    render_retries: 1          # retry a render whose process was killed/crashed (infrastructure, not model errors)
+    font_dirs: [/usr/share/fonts, /usr/local/share/fonts, /etc/fonts]   # the only paths Node may read besides the renderer
+
+  paintover:                   # Blender (bwrap sandbox) + Canvas2D paint-over (renderers/paintover)
+    node_bin: node
+    script: renderers/paintover/render_paint.js
+    timeout_ms: 10000          # per paint-over code block, as in the baseline
+    max_log_chars: 4000
+    node_max_old_space_mb: 1024
+    max_parallel: 8
+    process_slack_s: 600
+    render_retries: 1
+    font_dirs: [/usr/share/fonts, /usr/local/share/fonts, /etc/fonts]
+    blender_bin: blender       # Blender 4.5 LTS executable (absolute path, or relative to harness/); run inside bubblewrap (bwrap)
+    kernel_cache: cache/blender   # optional pre-warmed OptiX kernel cache (renderers/paintover/prewarm_cache.py); each render gets a private writable copy
+    work_root: /dev/shm        # per-render private work directories (deleted after each render)
+    gpu: "0"                   # CUDA_VISIBLE_DEVICES for Cycles (OptiX); falls back to CUDA, then CPU
+    samples: 256               # Cycles path-tracing samples (adaptive), no denoiser
+    max_bounces: 8
+    blender_timeout_s: 600     # wall clock per python block (script + render + passes); the GPU render itself takes seconds, but on this shared host Blender's CPU-side image I/O can stall for minutes
+    max_parallel_blender: 1    # concurrent Blender processes
+    max_object_report: 25
+    develop: true              # camera finishing of every composite with pvd.develop (raw kept as *_raw.png)
+    finishing:                 # pvd/develop.py parameters; chosen by eye on round-2 raw renders (outputs/report/finishing_presets.jpg)
+      snapshot: {blur_sigma: 0.6, downscale: 0.75, ca_px: 1.2, bloom: 0.2, bloom_threshold: 0.75, sharpen: 0.7,
+                 sharpen_radius: 1.2, noise_sigma: 3.5, saturation: 1.05, vignette: 0.2, jpeg_quality: 78}   # no capture() call
+      camera_extras: {ca_px: 0.8, bloom: 0.12, bloom_threshold: 0.8, sharpen: 0.5, sharpen_radius: 1.0, vignette: 0.15}  # under an explicit capture()
+    camera:                    # how the harness develops every render (renderers/paintover/blender_runner.py)
+      auto_exposure: true      # safety net: renders more than meter_deadband_ev off the centre-weighted meter are corrected
+      key: 0.18                # metered log-average luminance of a normally exposed photo (scene-linear)
+      meter_deadband_ev: 2.0   # within +-2 EV the script's own exposure (scene.view_settings.exposure) is kept
+      default_look: "AgX - Medium High Contrast"   # unless the script sets a look
+      auto_wear: true          # subtle variation on plain (non-photokit) materials
+      haze: true               # aerial perspective from depth under photokit.sky() (scene["haze_km"])
+
+# Camera development applied to every paint-over composite (renderers/paintover/develop.py):
+# `base` parameters, overridden by the model's capture() settings through `map`.
+develop:
+  seed: 11                   # noise RNG (fixed -> deterministic)
+  base: {blur_sigma: 0.0, downscale: 1.0, noise_sigma: 0.0, exposure_ev: 0.0, gamma: 1.0, saturation: 1.0,
+         white_balance: 0.0, vignette: 0.1, jpeg_quality: 95, flash: 0.0}
+  # capture value -> parameter overrides, applied in this category order (later wins on conflicts)
+  map:
+    sharpness:  {sharp: {blur_sigma: 0.3}, soft: {blur_sigma: 1.0}, blurry: {blur_sigma: 2.2}}
+    resolution: {high: {downscale: 1.0}, medium: {downscale: 0.6}, low: {downscale: 0.33}}
+    noise:      {none: {noise_sigma: 0.0}, low: {noise_sigma: 1.5}, medium: {noise_sigma: 4.0}, high: {noise_sigma: 8.0}}
+    exposure:   {under: {exposure_ev: -0.7, gamma: 1.1}, normal: {}, over: {exposure_ev: 0.6, gamma: 0.9}}
+    saturation: {muted: {saturation: 0.7}, normal: {saturation: 0.95}, vivid: {saturation: 1.25}}
+    light:      {natural: {}, indoor: {white_balance: 0.35, vignette: 0.25}, flash: {flash: 1.0, vignette: 0.45, white_balance: -0.05},
+                 studio: {vignette: 0.05}, mixed: {white_balance: 0.2, vignette: 0.2}}
+    jpeg:       {high: {jpeg_quality: 92}, medium: {jpeg_quality: 75}, low: {jpeg_quality: 45}}
+
+# ---------------------------------------------------------------------------
+# Model registry. Add a model = add an entry. Pause = enabled: false. Remove = delete it.
+#
+#   provider          key in `providers` below (shared rate-limit pool / account)
+#   model_name        the provider's model id
+#   price_per_1m      USD per 1M tokens. input = uncached input, cached_input = cache reads,
+#                     cache_write = cache writes (optional; falls back to "price missing"),
+#                     output = output tokens INCLUDING reasoning/thinking tokens.
+#                     A null price is allowed: cost is computed without that term and the
+#                     log/summary flag it as "price missing".
+#   reasoning_effort  passed to the adapter (OpenAI reasoning.effort / Anthropic output_config.effort)
+#   max_concurrency   max images in flight for this model (each image has <= 1 request in flight)
+#   max_output_tokens optional per-model override of run.max_output_tokens
+#   extra_params      optional dict merged into the request body (use with care)
+# ---------------------------------------------------------------------------
+models:
+  astra-6.2:
+    provider: openai
+    model_name: gpt-6.2-astra
+    # cache_write (added): 30-minute cache-write price from OpenAI's pricing page (2026-11-28) = 1.25x input
+    price_per_1m: {input: 8.0, cached_input: 0.40, cache_write: 10.0, output: 40.0}
+    reasoning_effort: medium
+    max_concurrency: 4
+    enabled: true
+  fable-5.2:
+    provider: anthropic
+    model_name: claude-fable-5-2
+    # cache_write (added): 5-minute cache writes = 1.25x input
+    # cached_input: Anthropic price list for Claude Fable 5.2 ($8 / $40, cache reads $0.20 per 1M; as of 2026-11-03)
+    price_per_1m: {input: 8.0, cached_input: 0.20, cache_write: 10.0, output: 40.0}
+    reasoning_effort: medium
+    max_concurrency: 4
+    enabled: true
+  sol-6.2:
+    provider: openai
+    model_name: gpt-6.2-sol
+    price_per_1m: {input: 2.0, cached_input: 0.10, cache_write: 2.50, output: 10.0}
+    reasoning_effort: medium
+    max_concurrency: 4
+    enabled: true          # scene10 drawer run (also the judge model; the judge is a separate, history-free call)
+  opus-5.5:
+    provider: anthropic
+    model_name: claude-opus-5-5
+    price_per_1m: {input: 4.0, cached_input: 0.20, cache_write: 5.0, output: 20.0}
+    reasoning_effort: medium
+    max_concurrency: 4
+    enabled: true          # scene10 drawer run
+
+# Providers = accounts / rate-limit pools. `adapter` defaults to the provider key.
+#   max_concurrency  max API requests in flight across all models of this provider
+#   api_key_env      environment variable holding the key (read from .env)
+providers:
+  openai:
+    max_concurrency: 8
+    api_key_env: OPENAI_API_KEY
+    image_detail: high           # Responses API input_image.detail: low | high | auto | original
+    prompt_cache_mode: explicit  # explicit = breakpoints from run.cache_breakpoints; implicit = OpenAI default (nothing sent)
+  anthropic:
+    max_concurrency: 8
+    api_key_env: ANTHROPIC_API_KEY
+    prompt_caching: true         # cache_control on the system prompt + the blocks chosen by run.cache_breakpoints
+  # Example: a self-hosted vLLM server (OpenAI-compatible Chat Completions)
+  # local_vllm:
+  #   adapter: openai_compatible
+  #   base_url: http://localhost:8000/v1
+  #   api_key_env: VLLM_API_KEY          # optional; "EMPTY" is sent if unset
+  #   max_concurrency: 8
+  #   send_reasoning_effort: false       # only if the server understands `reasoning_effort`

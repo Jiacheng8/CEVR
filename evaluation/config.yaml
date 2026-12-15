@@ -1,0 +1,110 @@
+# scene10 test set evaluation
+# =============================================================================
+# code2img evaluation config. Relative paths are relative to this file's directory.
+# Every parameter that affects a number in results/ lives here; changing one of them
+# invalidates the affected caches automatically (they are part of the cache keys).
+# =============================================================================
+
+paths:
+  outputs_dir: ../harness/outputs   # <harness>/<model_key>/<image_id>/{turn_k.png, final.png, log.json}
+  exclude_dirs: [archive, runs, report, summary, eval]   # top-level dirs of outputs_dir that are not harnesses
+  sources: ../data/scene10/sources.json        # image paths relative to $IMAGENET_ROOT
+  reference: ../data/scene10/reference.json
+  captions: ../data/scene10/captions.jsonl
+  cache_dir: ../cache/eval          # features.sqlite (per-image features), consts/ (reference kernel sums), rows/ (results)
+  results_dir: ../harness/outputs/report/eval_scene10
+
+classes: [n02690373, n02793495, n03028079, n03095699, n03417042, n03457902, n04366367, n04562935, n09193705, n09332890]
+
+max_turns: 6                # turns evaluated: 1..max_turns and "final"
+
+# -----------------------------------------------------------------------------
+# 1. Preprocessing: ONE function for generated and real images
+#    RGB -> center-crop to square (no-op for 512x512 renders) -> PIL bicubic resize.
+#    PIL's resize is antialiased when downscaling (filter support scaled by the factor).
+# -----------------------------------------------------------------------------
+preprocess:
+  size: 224
+  center_crop: true
+  resample: bicubic
+  alpha_background: [255, 255, 255]   # images with an alpha channel are composited on white first
+
+# -----------------------------------------------------------------------------
+# 2. Feature extractors (everything after the 224x224 image is identical for both sides)
+# -----------------------------------------------------------------------------
+runtime:
+  device: auto              # auto = CUDA device with most free memory, else cpu; or "cuda:3", "cpu"
+  batch_size: 32
+  num_workers: 8
+  deterministic: true       # cuDNN deterministic, TF32 off
+
+models:
+  clip:                     # CMMD + paired CLIP similarity + CLIPScore (image and text towers)
+    name: openai/clip-vit-large-patch14-336
+    input_size: 336         # 224 -> 336 torch bicubic, then CLIP mean/std (as cmmd-pytorch)
+  dino:                     # KD-DINOv2, paired DINOv2 similarity, retrieval
+    name: facebook/dinov2-large
+    input_size: 224         # ImageNet mean/std; feature = normalized CLS token (pooler_output), as dgm-eval
+  inception:                # KID / FID: clean-fid's Inception-v3 (torchscript), mode "clean"
+    mode: clean             # 224 -> 299 PIL bicubic float resize, exactly clean-fid's resizer
+  classifier:               # 10-way class accuracy
+    name: convnextv2_base.fcmae_ft_in22k_in1k   # timm; FCMAE pretrain, IN-22k -> IN-1k fine-tune
+    input_size: 224         # 224 input fed as is (crop_pct 1.0), model mean/std
+
+# -----------------------------------------------------------------------------
+# 3. Metrics
+# -----------------------------------------------------------------------------
+metrics:
+  cmmd:
+    sigma: 10.0
+    scale: 1000.0
+    estimator: unbiased     # unbiased (U-statistic, reported as `cmmd`) | official (V-statistic of the reference code)
+  kid:                      # Inception, clean-fid estimator
+    degree: 3
+    gamma: null             # null = 1 / feature_dim
+    coef0: 1.0
+    num_subsets: 100
+    max_subset_size: 1000   # subset size = min(n_gen, n_ref, this)
+    scale: 1000.0
+    seed: 0
+  kd_dinov2:                # same estimator on DINOv2 features (raw CLS, not L2-normalized, as dgm-eval)
+    degree: 3
+    gamma: null
+    coef0: 1.0
+    num_subsets: 100
+    max_subset_size: 1000
+    scale: 1.0              # unscaled, as dgm-eval reports it (raw DINOv2 features have large norms)
+    seed: 0
+  fid:
+    min_samples: 2048       # below this, FID is flagged as biased
+  clipscore:
+    weight: 100.0           # CLIPScore = weight * max(cos(image, text), 0)  (torchmetrics convention)
+    max_tokens: 77          # CLIP context; longer captions are truncated and counted in the output
+  retrieval:
+    ks: [1, 5]
+
+bootstrap:
+  n: 1000
+  ci: 0.95
+  seed: 0
+  kid_general_path_subsets: 10   # only used if n_gen > max_subset_size (not the case for ~500 images)
+
+# -----------------------------------------------------------------------------
+# 4. Baselines and selection
+# -----------------------------------------------------------------------------
+baselines:
+  real_vs_real:
+    n: 500
+    seed: 0
+  blank:
+    n: 500
+    size: 512
+    color: [255, 255, 255]
+
+selection:
+  exclude_api_errors: true   # jobs that died on an API failure are infrastructure errors: counted, not evaluated
+  include_job_errors: true   # renderer failure / refusal: the image the model left is evaluated (and counted)
+  blank_std_threshold: 2.0   # an image whose 224px pixel std (0..255) is below this counts as blank
+
+reporting:
+  min_samples: 100           # rows with fewer evaluated images are marked "too few samples"

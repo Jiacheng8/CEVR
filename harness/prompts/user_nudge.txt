@@ -1,0 +1,1 @@
+Your last reply contained no ```{code_lang} block and no standalone DONE. {detail}Turns used: {turn} of {max_turns}. Either continue drawing with a ```{code_lang} block, or reply with the single word DONE if the picture is complete.

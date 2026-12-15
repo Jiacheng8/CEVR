@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+harness/.env
+
+# generated
+harness/outputs/
+cache/
+harness/tests/_out/
+harness/renderers/canvas/node_modules/

@@ -1,0 +1,8 @@
+## What makes the whole image read as a photograph
+Judge the whole frame, not single objects:
+- Light: one physically plausible light situation that matches the caption (time of day, weather, room lamps, flash, stage light) with real shadows and one dominant direction; no extra fill lights a photographer would not have had.
+- Camera: a real photographer's position and lens: usually eye height (1.5-1.7 m), the subject not perfectly centred, a slight tilt, things cut off at the frame edges, depth of field when the subject is close.
+- A complete world: ground to the horizon or a whole room (floor, walls, ceiling, furniture), background objects at their real distance, nothing floating and no empty void or studio backdrop unless the caption says so.
+- Depth in layers: something in the foreground, the subject, a mid-ground and a background that is never empty (buildings, fences, trees, vehicles, walls, shelves, people), each at its real distance.
+- Imperfection everywhere: varied surfaces (mat()), wear and dirt, and the clutter and incidental objects real places have (leaves, pebbles, cables, scuffs, signs, distant people), all at real-world scale.
+- Natural colour: real surfaces are rarely saturated, pure white or pure black; let the light colour the scene.

@@ -1,0 +1,4 @@
+## Goal
+Produce an image that looks like a real photograph taken with a real camera, not an illustration, icon, 3D product render or digital painting.
+Reproduce faithfully what the caption says about the photograph itself and about the state of the scene. If it describes a small, low-resolution, blurry, casual or amateur snapshot, flash photography, dim, harsh or mixed lighting, an odd crop or angle, or a cluttered or messy background, the image must have exactly those qualities.
+Do not tidy up, idealize or beautify: real photographs have imperfect framing, uneven light, worn and dirty surfaces, clutter, partial occlusion and camera artifacts. Match the caption's viewpoint, framing, object placement, colors and lighting first; aim for plausibility, not prettiness.

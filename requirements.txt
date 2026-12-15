@@ -1,0 +1,23 @@
+# Python 3.12. Install the CUDA build of torch / torchvision first, e.g.
+#   pip install torch==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cu126
+# Versions below are the ones the paper's numbers were produced with.
+
+# harness (drawing runs)
+openai>=3.60
+anthropic>=2.14
+pyyaml>=6.0
+python-dotenv>=1.2
+pillow>=13.0
+numpy>=2.5
+scipy>=1.17,<1.18       # clean-fid 0.1.35 calls scipy.linalg.sqrtm(..., disp=False), removed in SciPy 1.18
+
+# evaluation
+transformers==5.24.1
+timm==1.0.31
+clean-fid==0.1.35
+tqdm
+matplotlib              # per-turn curves in evaluate.py (optional with --no-plot)
+
+# tests
+pytest
+# jax[cpu]              # optional: only for the parity test against google-research/cmmd

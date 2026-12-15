@@ -1,0 +1,5 @@
+Draw the following picture on the {width}x{height} canvas:
+
+{caption}
+
+Rules: draw only with code in ```{code_lang} blocks; no external images or resources. You have at most {max_turns} turns in total (each reply is one turn); after each turn you will see the rendered result. When the picture is complete, reply with the single word DONE and no code.

@@ -1,0 +1,10 @@
+{
+  "name": "code2img-canvas-renderer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Sandboxed Canvas2D replay renderer (Node vm + @napi-rs/canvas)",
+  "main": "render.js",
+  "dependencies": {
+    "@napi-rs/canvas": "^1.2.1"
+  }
+}

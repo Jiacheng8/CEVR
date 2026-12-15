@@ -1,0 +1,4 @@
+Turn {turn} result:
+{report}
+
+The attached image is the current canvas ({width}x{height}). Turns used: {turn} of {max_turns}. Continue improving the picture with another ```{code_lang} block, or reply with the single word DONE if it is complete.

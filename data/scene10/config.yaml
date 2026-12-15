@@ -1,0 +1,23 @@
+# scene10: 10 scene-like ImageNet-1k classes, one per broad scene type, few people / animals.
+# sources.json: 20 test images per class (200; the paper uses the first 10 per class, run.py --per-class 10).
+# reference.json: every other training image of the 10 classes (12,790), used by the distribution metrics.
+# captions.jsonl: one caption per source image, written by scripts/make_captions.py from prompts.md.
+
+classes:
+  - {folder: "00970", wnid: n09193705}  # alp                (mountains)
+  - {folder: "00975", wnid: n09332890}  # lakeside           (water)
+  - {folder: "00497", wnid: n03028079}  # church             (religious building)
+  - {folder: "00839", wnid: n04366367}  # suspension bridge  (bridges)
+  - {folder: "00425", wnid: n02793495}  # barn               (rural)
+  - {folder: "00569", wnid: n03417042}  # garbage truck      (street vehicles)
+  - {folder: "00510", wnid: n03095699}  # container ship     (water transport)
+  - {folder: "00404", wnid: n02690373}  # airliner           (aviation)
+  - {folder: "00580", wnid: n03457902}  # greenhouse         (interior)
+  - {folder: "00900", wnid: n04562935}  # water tower        (standalone structure)
+
+caption:             # headless `claude -p` (Claude Code CLI), the image is read with the Read tool only
+  model: sonnet
+  concurrency: 2     # at most 2
+  max_turns: 3
+  retries: 2
+  timeout_s: 300

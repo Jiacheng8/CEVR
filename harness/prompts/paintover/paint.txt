@@ -1,0 +1,20 @@
+## Paint-over (```javascript, optional)
+- A ```javascript block paints on top of the current 3D render with the HTML Canvas 2D API: `canvas`, `ctx`, `WIDTH`, `HEIGHT`, `Path2D`, `DOMMatrix`, `DOMPoint`, `ImageData`, `Math`, `console.log`, paths, gradients, transforms, compositing, shadows, `filter` (e.g. "blur(2px)"), and pixel access (getImageData / putImageData).
+- Blocks run in order, each in its own scope (store what you need later on the persistent object `state`); `Math.random()` is seeded; each block must finish within 10 seconds; a block that throws is rolled back and later blocks of the reply are skipped.
+- Paint-over persists across turns on top of the render, but a new successful ```python render replaces the base and clears all paint-over, so settle the 3D scene first.
+- Helpers about the render (read-only):
+  `objects3d` (list of {name, x0, y0, x1, y1, cx, cy, coverage, depth}), `objectAt(x, y)`, `depthAt(x, y)` (metres), `depthMap()` (Float32Array of WIDTH*HEIGHT), `objectMask(name)` (Uint8Array, 255 on the object),
+  `paintInside(name, c => {...})`: draw with the context `c`; only the pixels covered by that object (or every object whose name starts with name + "_") are kept. `paintOutside(name, c => {...})` keeps the rest.
+- Use it only for small local details inside one object that the 3D scene cannot show (fine print, a logo, stains, scratches), with paintInside, matching the render's light, colour and softness. Never fill or repaint the whole frame, the sky or large areas, and never draw outlines: flat 2D painting makes the image look like an illustration. Bigger changes belong in the 3D scene.
+
+Example (grime along the bottom of a 3D object):
+```javascript
+const o = objects3d.find(o => o.name === "pump_body");
+paintInside("pump_body", c => {
+  c.fillStyle = "rgba(60, 42, 25, 0.12)";
+  for (let i = 0; i < 400; i++) {
+    const x = o.x0 + Math.random() * (o.x1 - o.x0), y = o.y1 - Math.pow(Math.random(), 2) * 0.3 * (o.y1 - o.y0);
+    c.beginPath(); c.arc(x, y, 1 + 4 * Math.random(), 0, 2 * Math.PI); c.fill();
+  }
+});
+```
